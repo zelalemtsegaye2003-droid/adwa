@@ -95,8 +95,8 @@ export function scoreAnswers(
 }
 
 /** Learner-portal rate limiter (per IP). Returns a 429 Response when exceeded. */
-export function learnRateLimit(req: NextRequest, bucket: string, limit = 30, windowMs = 60_000): Response | null {
-  const rl = rateLimit(`learn:${bucket}:${clientIp(req.headers)}`, limit, windowMs);
+export async function learnRateLimit(req: NextRequest, bucket: string, limit = 30, windowMs = 60_000): Promise<Response | null> {
+  const rl = await rateLimit(`learn:${bucket}:${clientIp(req.headers)}`, limit, windowMs);
   if (!rl.allowed) {
     return Response.json(
       { error: { code: "RATE_LIMITED", message: "Too many attempts. Please slow down." } },

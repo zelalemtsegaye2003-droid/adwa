@@ -11,8 +11,8 @@ export const runtime = "nodejs";
  * (TREATMENT/CONTROL) so sittings cannot be biased.
  */
 export async function POST(req: NextRequest) {
-  const rl = learnRateLimit(req, "join", 10, 60_000);
-  if (rl) return rl as unknown as NextResponse;
+  const rl = await learnRateLimit(req, "join", 10, 60_000);
+  if (rl) return rl;
 
   let body: { joinCode?: string };
   try {

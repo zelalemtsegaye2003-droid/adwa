@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   const user = guard.user;
 
   const ip = clientIp(req.headers);
-  const perUser = rateLimit(`verify-email:user:${user.id}`, 3, 15 * 60);
+  const perUser = await rateLimit(`verify-email:user:${user.id}`, 3, 15 * 60_000);
   if (!perUser.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many requests. Try again later." } },

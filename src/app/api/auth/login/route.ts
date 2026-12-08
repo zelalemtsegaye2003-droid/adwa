@@ -66,8 +66,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Rate limits: per IP (broad) and per account (targeted).
-  const ipRl = rateLimit(`login-ip:${ip}`, 20, 5 * 60_000);
-  const acctRl = rateLimit(`login-acct:${email}`, 10, 5 * 60_000);
+  const ipRl = await rateLimit(`login-ip:${ip}`, 20, 5 * 60_000);
+  const acctRl = await rateLimit(`login-acct:${email}`, 10, 5 * 60_000);
   if (!ipRl.allowed || !acctRl.allowed) {
     await audit({
       type: "LOGIN_FAILED",

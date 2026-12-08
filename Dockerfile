@@ -35,7 +35,10 @@ RUN bun prisma generate \
 FROM oven/bun:1 AS runtime
 WORKDIR /app
 
-RUN apt-get update -qq && apt-get install -y -qq openssl curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -qq && apt-get install -y -qq openssl curl clamav clamav-daemon && rm -rf /var/lib/apt/lists/*
+
+# Fresh virus definitions at build time (runtime container refreshes via cron).
+RUN freshclam --no-warnings --quiet 2>/dev/null || true
 
 COPY --from=build /app ./
 COPY docker-entrypoint.sh ./

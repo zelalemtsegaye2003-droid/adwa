@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
   }
 
   const ip = clientIp(req.headers);
-  const rl = rateLimit(`google-cb:${ip}`, 15, 5 * 60_000);
+  const rl = await rateLimit(`google-cb:${ip}`, 15, 5 * 60_000);
   if (!rl.allowed) return fail("rate_limited");
 
   const tokenRes = await exchangeCode(code, origin);

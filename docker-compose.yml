@@ -27,15 +27,32 @@ services:
     # ports:
     #   - "5432:5432"
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     build: .
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       # Compose interpolates from .env — keep real secrets out of this file.
       DATABASE_URL: postgresql://${POSTGRES_USER:-adwa}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-adwa}
+      REDIS_URL: redis://redis:6379
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env (openssl rand -base64 48)}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost}
       # Evidence + gate artefacts live on a named volume so they survive
@@ -75,3 +92,20 @@ volumes:
   app-data:
   caddy_data:
   caddy_config:
+  redis_data:
+
+services:
+  clamd:
+    image: clamav/clamav:latest
+    restart: unless-stopped
+    volumes:
+      - clamav_data:/var/lib/clamav
+    environment:
+      TCPSOCKET: "3310"
+    command: ["clamd", "--foreground", "--no-warn", "--dbdirectory=/var/lib/clamav", "--log=/var/log/clamav/clamav.log"]
+    expose:
+      - "3310"
+
+networks:
+  default:
+    driver: bridge

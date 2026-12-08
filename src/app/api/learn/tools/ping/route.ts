@@ -17,8 +17,8 @@ const TOOL_IDS = new Set<string>(AWARENESS_TOOLS.map((t) => t.id));
  * KPI data for the pilot evaluation, never personal data.
  */
 export async function POST(req: NextRequest) {
-  const rl = learnRateLimit(req, "tools-ping", 30, 60_000);
-  if (rl) return rl as unknown as NextResponse;
+  const rl = await learnRateLimit(req, "tools-ping", 30, 60_000);
+  if (rl) return rl;
 
   let body: { tool?: string; lang?: string };
   try {

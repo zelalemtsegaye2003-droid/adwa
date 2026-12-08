@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
       mfaSecret: null,
       mfaConfirmedAt: null,
       backupCodes: null,
+      failedBackupAttempts: 0,
+      backupCodesLockedUntil: null,
     },
   });
   await revokeAllSessions(user.id); // force re-login everywhere

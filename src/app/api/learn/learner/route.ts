@@ -11,8 +11,8 @@ export const runtime = "nodejs";
  * endpoint rejects non-GRANTED learners with 403.
  */
 export async function POST(req: NextRequest) {
-  const rl = learnRateLimit(req, "learner", 20, 60_000);
-  if (rl) return rl as unknown as NextResponse;
+  const rl = await learnRateLimit(req, "learner", 20, 60_000);
+  if (rl) return rl;
 
   let body: { joinCode?: string; learnerCode?: string };
   try {

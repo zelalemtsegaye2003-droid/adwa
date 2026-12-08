@@ -30,7 +30,7 @@ const nextConfig: NextConfig = {
   // Turbopack/webpack don't try to bundle those reads.
   serverExternalPackages: ["pdfkit"],
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   // StrictMode double-invokes effects in dev — surfaces accidental
   // side-effect duplication (e.g. double autosave POSTs) before production.

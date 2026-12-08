@@ -7,6 +7,9 @@ import { issueSession, setAuthCookies } from "@/lib/auth/session";
 import { audit } from "@/lib/auth/audit";
 import { rateLimit, clientIp } from "@/lib/auth/rate-limit";
 
+const MAX_BACKUP_ATTEMPTS = 5;
+const BACKUP_LOCK_MINUTES = 15;
+
 interface MfaVerifyBody {
   mfaToken?: string;
   code?: string;
@@ -39,7 +42,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const rl = rateLimit(`mfa:${ip}`, 15, 5 * 60_000);
+  const rl = await rateLimit(`mfa:${ip}`, 15, 5 * 60_000);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many MFA attempts. Please wait." } },
@@ -68,7 +71,7 @@ export async function POST(req: NextRequest) {
 
   // A07: per-account attempt limit — a distributed attacker with many IPs
   // still cannot brute-force codes for a single account.
-  const acctRl = rateLimit(`mfa-acct:${user.id}`, 10, 5 * 60_000);
+  const acctRl = await rateLimit(`mfa-acct:${user.id}`, 10, 5 * 60_000);
   if (!acctRl.allowed) {
     await audit({
       type: "MFA_FAILED",
@@ -105,6 +108,24 @@ export async function POST(req: NextRequest) {
   }
 
   if (!passed && user.backupCodes) {
+    // Backup code brute-force protection: check lockout first.
+    if (user.backupCodesLockedUntil && user.backupCodesLockedUntil.getTime() > Date.now()) {
+      const mins = Math.ceil((user.backupCodesLockedUntil.getTime() - Date.now()) / 60_000);
+      await audit({
+        type: "MFA_BACKUP_LOCKED",
+        userId: user.id,
+        email: user.email,
+        organizationId: user.organizationId,
+        ip,
+        userAgent: req.headers.get("user-agent"),
+        detail: `Backup codes locked for ~${mins} minute(s) after ${MAX_BACKUP_ATTEMPTS} failed attempts.`,
+      });
+      return NextResponse.json(
+        { error: { code: "BACKUP_CODES_LOCKED", message: `Backup codes temporarily locked. Try again in ~${mins} minute(s).` } },
+        { status: 423 }
+      );
+    }
+
     try {
       const stored = JSON.parse(user.backupCodes) as string[];
       usedBackupIndex = matchBackupCode(stored, code);
@@ -113,9 +134,44 @@ export async function POST(req: NextRequest) {
         stored.splice(usedBackupIndex, 1);
         await db.user.update({
           where: { id: user.id },
-          data: { backupCodes: JSON.stringify(stored) },
+          data: {
+            backupCodes: JSON.stringify(stored),
+            failedBackupAttempts: 0, // reset on success
+            backupCodesLockedUntil: null,
+          },
         });
         passed = true;
+      } else {
+        // Failed backup code attempt — increment counter, lock if threshold reached.
+        const attempts = (user.failedBackupAttempts ?? 0) + 1;
+        const shouldLock = attempts >= MAX_BACKUP_ATTEMPTS;
+        await db.user.update({
+          where: { id: user.id },
+          data: {
+            failedBackupAttempts: shouldLock ? 0 : attempts,
+            backupCodesLockedUntil: shouldLock ? new Date(Date.now() + BACKUP_LOCK_MINUTES * 60_000) : null,
+          },
+        });
+        await audit({
+          type: "MFA_BACKUP_FAILED",
+          userId: user.id,
+          email: user.email,
+          organizationId: user.organizationId,
+          ip,
+          userAgent: req.headers.get("user-agent"),
+          detail: `Invalid backup code (attempt ${attempts}/${MAX_BACKUP_ATTEMPTS}${shouldLock ? " — locked" : ""}).`,
+        });
+        if (shouldLock) {
+          await audit({
+            type: "MFA_BACKUP_LOCKED",
+            userId: user.id,
+            email: user.email,
+            organizationId: user.organizationId,
+            ip,
+            userAgent: req.headers.get("user-agent"),
+            detail: `Backup codes locked for ${BACKUP_LOCK_MINUTES} minutes.`,
+          });
+        }
       }
     } catch {
       /* invalid JSON backup codes — ignore */

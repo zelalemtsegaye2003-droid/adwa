@@ -12,6 +12,8 @@
  *  - tenant-scoped; AUDITOR/VIEWER get 403 (evidence:upload permission)
  *  - tags matching Rule codes create AUTO_TAG evidence↔obligation links
  */
+import fs from "fs";
+import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuthAny } from "@/lib/auth/guard";
@@ -24,6 +26,8 @@ import {
   makeStoredName,
   writeEvidenceFile,
   sha256Hex,
+  scanFileForMalware,
+  orgStorageDir,
   EVIDENCE_CATEGORIES,
   type EvidenceCategory,
 } from "@/lib/compliance/evidence";
@@ -142,6 +146,32 @@ export async function POST(req: NextRequest) {
   // ── Persist ────────────────────────────────────────────────────────────────
   await writeEvidenceFile(organizationId, storedName, buffer);
 
+  // ── Malware scan (ClamAV) ──────────────────────────────────────────────────
+  // Never blocks the upload: SKIPPED/ERROR still proceeds to DB write with the
+  // status recorded; INFECTED quarantines the file and refuses the record.
+  const storedPath = path.join(orgStorageDir(organizationId), storedName);
+  const scanStatus = await scanFileForMalware(storedPath);
+  if (scanStatus === "INFECTED") {
+    try {
+      await fs.promises.unlink(storedPath);
+    } catch {
+      /* best-effort quarantine */
+    }
+    await audit({
+      type: "MALWARE_DETECTED",
+      userId: user.id,
+      email: user.email,
+      organizationId,
+      ip: clientIp(req.headers),
+      userAgent: req.headers.get("user-agent"),
+      detail: `Malware detected in "${fileName}" — upload rejected, file quarantined.`,
+    });
+    return NextResponse.json(
+      { error: { code: "MALWARE_DETECTED", message: "File contains malware and was rejected." } },
+      { status: 400 }
+    );
+  }
+
   const document = await db.evidenceDocument.create({
     data: {
       title,
@@ -154,6 +184,7 @@ export async function POST(req: NextRequest) {
       fileSize: buffer.length,
       checksum,
       status: "ACTIVE",
+      malwareScanStatus: scanStatus,
       version: replaceTarget ? replaceTarget.version + 1 : 1,
       rootId: replaceTarget ? (replaceTarget.rootId ?? replaceTarget.id) : null,
       organizationId,

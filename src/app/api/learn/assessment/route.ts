@@ -16,8 +16,8 @@ export const runtime = "nodejs";
  *  - A POST sitting also reports the gain against the learner's PRE score.
  */
 export async function POST(req: NextRequest) {
-  const rl = learnRateLimit(req, "assessment", 10, 60_000);
-  if (rl) return rl as unknown as NextResponse;
+  const rl = await learnRateLimit(req, "assessment", 10, 60_000);
+  if (rl) return rl;
 
   let body: {
     joinCode?: string;

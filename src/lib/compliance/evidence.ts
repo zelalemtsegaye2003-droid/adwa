@@ -12,6 +12,7 @@
  *    provide tamper evidence (NBE SBB/83/2022 record-integrity expectations).
  */
 import { createHash, randomBytes } from "crypto";
+import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
 import { MAX_FILE_BYTES } from "./evidence-shared";
@@ -152,6 +153,40 @@ export async function deleteEvidenceFile(orgId: string, storedName: string): Pro
   } catch {
     /* already gone */
   }
+}
+
+// ── Malware scanning ────────────────────────────────────────────────────────────
+
+const CLAMSCAN_TIMEOUT_MS = 30_000;
+
+/** Scan a persisted evidence file for malware using clamscan.
+ * Returns "CLEAN", "INFECTED", or "SKIPPED" (when clamscan is unavailable).
+ * Never throws — caller decides quarantine policy from the status.
+ */
+export async function scanFileForMalware(filePath: string): Promise<"CLEAN" | "INFECTED" | "SKIPPED" | "ERROR"> {
+  return new Promise((resolve) => {
+    execFile(
+      "clamscan",
+      ["--no-summary", filePath],
+      { timeout: CLAMSCAN_TIMEOUT_MS },
+      (error, stdout) => {
+        if (error) {
+          // clamscan exits 0 = clean, 1 = infected, 2+ = error.
+          // On Windows/dev without clamscan, ENOENT → SKIPPED.
+          const execError = error as { code?: string; exitCode?: number };
+          if (execError.code === "ENOENT") {
+            resolve("SKIPPED");
+          } else if (stdout?.includes("FOUND") || execError.exitCode === 1) {
+            resolve("INFECTED");
+          } else {
+            resolve("ERROR");
+          }
+          return;
+        }
+        resolve("CLEAN");
+      }
+    );
+  });
 }
 
 // ── Checksums ────────────────────────────────────────────────────────────────

@@ -166,9 +166,11 @@ model User {
   lastTotpCounter   Int? // highest accepted TOTP step (replay protection)
   emailVerifiedAt   DateTime? // set when the user confirms ownership via the emailed token
   backupCodes       String? // JSON array of sha256-hashed one-time codes
-  failedAttempts    Int                @default(0)
-  lockedUntil       DateTime?
-  sessionsRevokedAt DateTime? // access tokens issued BEFORE this moment are dead
+  failedAttempts          Int                @default(0)
+  lockedUntil             DateTime?
+  failedBackupAttempts    Int                @default(0) // backup code brute-force protection
+  backupCodesLockedUntil  DateTime?          // when backup code attempts exceeded
+  sessionsRevokedAt       DateTime? // access tokens issued BEFORE this moment are dead
   lastLoginAt       DateTime?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
@@ -238,11 +240,13 @@ model EvidenceDocument {
   mimeType       String
   fileSize       Int // bytes
   checksum       String // sha256 hex — integrity anchor
-  status         String         @default("ACTIVE") // ACTIVE | ARCHIVED | SUPERSEDED | DELETED
-  version        Int            @default(1)
-  rootId         String? // chain anchor (id of the v1 document)
-  downloads      Int            @default(0)
-  lastVerifiedAt DateTime? // last download-time checksum verification
+  status           String         @default("ACTIVE") // ACTIVE | ARCHIVED | SUPERSEDED | DELETED
+  malwareScanStatus String        @default("SKIPPED") // CLEAN | INFECTED | SKIPPED | ERROR
+  scannedAt        DateTime?      // last malware scan timestamp
+  version          Int            @default(1)
+  rootId           String? // chain anchor (id of the v1 document)
+  downloads        Int            @default(0)
+  lastVerifiedAt   DateTime? // last download-time checksum verification
   organizationId String
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   uploadedById   String

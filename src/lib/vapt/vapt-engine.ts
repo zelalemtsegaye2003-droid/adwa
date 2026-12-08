@@ -271,6 +271,16 @@ const REQUEST_TIMEOUT_MS = 8_000;
 /** Throttle: minimum pause between probes (tender §DAST — prevent resource exhaustion). */
 const THROTTLE_MS = 150;
 
+/** Shared fetch cache per DAST scan run — prevents hammering the same target.
+ * Cleared automatically when a new scan starts via clearDastCache().
+ */
+const dastFetchCache = new Map<string, FetchedDoc>();
+
+/** Clear the DAST fetch cache — call when a new scan run begins. */
+export function clearDastCache(): void {
+  dastFetchCache.clear();
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 interface FetchedDoc {
@@ -282,11 +292,15 @@ interface FetchedDoc {
   error: string | null;
 }
 
-/** One throttled GET. No destructive payloads, ever. */
+/** One throttled GET with deduplication cache. No destructive payloads, ever. */
 async function probeGet(url: string): Promise<FetchedDoc> {
+  // Check cache first — same target in same scan run returns the cached result.
+  const cached = dastFetchCache.get(url);
+  if (cached) return cached;
+
   return new Promise<FetchedDoc>((resolve) => {
     let settled = false;
-    const done = (v: FetchedDoc) => { if (!settled) { settled = true; resolve(v); } };
+    const done = (v: FetchedDoc) => { if (!settled) { settled = true; dastFetchCache.set(url, v); resolve(v); } };
     try {
       const u = new URL(url);
       const lib = u.protocol === "http:" ? http : https;

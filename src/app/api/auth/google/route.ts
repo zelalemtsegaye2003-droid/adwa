@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   }
 
   const ip = clientIp(req.headers);
-  const rl = rateLimit(`google-start:${ip}`, 20, 5 * 60_000);
+  const rl = await rateLimit(`google-start:${ip}`, 20, 5 * 60_000);
   if (!rl.allowed) {
     return NextResponse.redirect(new URL("/?authError=rate_limited", origin));
   }

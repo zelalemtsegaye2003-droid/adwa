@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const rl = rateLimit(`register:${ip}`, 5, 60 * 60_000); // 5/hour per IP
+  const rl = await rateLimit(`register:${ip}`, 5, 60 * 60_000); // 5/hour per IP
   if (!rl.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many registrations from this network." } },

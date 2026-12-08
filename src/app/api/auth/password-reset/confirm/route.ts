@@ -16,7 +16,7 @@ import { audit } from "@/lib/auth/audit";
 export async function POST(req: NextRequest) {
   const ip = clientIp(req.headers);
 
-  const perIp = rateLimit(`pwreset-confirm:ip:${ip}`, 10, 15 * 60);
+  const perIp = await rateLimit(`pwreset-confirm:ip:${ip}`, 10, 15 * 60_000);
   if (!perIp.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many attempts. Try again later." } },

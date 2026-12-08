@@ -25,14 +25,14 @@ export async function POST(req: NextRequest) {
   const ip = clientIp(req.headers);
 
   // Per-user bucket (abuse) + per-IP bucket (spray across accounts).
-  const perUser = rateLimit(`pwchange:user:${user.id}`, 5, 15 * 60);
+  const perUser = await rateLimit(`pwchange:user:${user.id}`, 5, 15 * 60_000);
   if (!perUser.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many attempts. Try again later." } },
       { status: 429, headers: { "Retry-After": String(perUser.retryAfterSeconds) } }
     );
   }
-  const perIp = rateLimit(`pwchange:ip:${ip}`, 20, 15 * 60);
+  const perIp = await rateLimit(`pwchange:ip:${ip}`, 20, 15 * 60_000);
   if (!perIp.allowed) {
     return NextResponse.json(
       { error: { code: "RATE_LIMITED", message: "Too many attempts. Try again later." } },

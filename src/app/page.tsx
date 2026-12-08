@@ -124,6 +124,11 @@ function Shell() {
   return (
     <SidebarProvider>
       <div className="relative flex min-h-screen w-full">
+        {/* Skip link for keyboard users */}
+        <a href="#main-content" className="sr-only focus:focus-visible:inline-block focus:focus-visible:absolute focus:focus-visible:top-4 focus:focus-visible:left-4 focus:z-10 focus:bg-white focus:bg-opacity-90 focus:text-black-800 focus-shadow-2xl">
+          {t("skipToContent")}
+        </a>
+
         {/* Sidebar */}
         <Sidebar className="border-r border-emerald-100 dark:border-emerald-950">
           <SidebarHeader className="p-4">
@@ -217,7 +222,7 @@ function Shell() {
         </Sidebar>
 
         {/* Main — relative container for the 3D ops background */}
-        <main className="relative flex-1 flex flex-col min-w-0">
+        <main className="relative flex-1 flex flex-col min-w-0" id="main-content">
           {/* Ambient 3D cyber-ops background (globe + threat arcs), tinted by
               the active module's accent. Decorative only: aria-hidden,
               pointer-events-none, reduced-motion aware. */}
